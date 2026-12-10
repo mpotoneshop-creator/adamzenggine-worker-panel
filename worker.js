@@ -975,21 +975,22 @@ function adminPage() {
     }
 
     async function generateKey() {
-      var box = document.getElementById("keyResult");
-      try {
-        var customVal = document.getElementById("customKey") ? document.getElementById("customKey").value.trim() : "";
-var result = await api("/api/admin/generate", {
-  duration: document.getElementById("duration").value,
-  devices: Number(document.getElementById("devices").value),
-  custom_key: customVal || undefined
-});
-        box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration + " | Device: " + result.device_limit;
-        document.getElementById("customKey").value = "";
-        loadKeys();
-      } catch (e) {
-        box.textContent = e.message;
-      }
-    }
+  var box = document.getElementById('keyResult');
+  try {
+    var customEl = document.getElementById('customKey');
+    var customVal = customEl ? customEl.value.trim() : '';
+    var result = await api('/api/admin/generate', {
+      duration: document.getElementById('duration').value,
+      devices: Number(document.getElementById('devices').value),
+      custom_key: customVal || undefined
+    });
+    box.textContent = 'KEY: ' + result.key + ' | Durasi: ' + result.duration + ' | Device: ' + result.device_limit;
+    if (customEl) customEl.value = '';
+    loadKeys();
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
 
     async function createReseller() {
       var box = document.getElementById("resellerResult");
