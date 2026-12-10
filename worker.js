@@ -863,7 +863,7 @@ function adminPage() {
               </select>
             </div>
             <input id="customKey" type="text" style="margin-top:10px;" placeholder="Custom Key opsional (contoh: ADAMZ-VIP-001)" />
-            <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button>
+            <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button> <input id="customKey" type="text" style="margin-top:10px;" placeholder="Custom Key opsional (contoh: ADAMZ-VIP-001)" />
             <div id="keyResult" class="result-box"></div>
           </div>
         </div>
@@ -977,12 +977,12 @@ function adminPage() {
     async function generateKey() {
       var box = document.getElementById("keyResult");
       try {
-        var customVal = document.getElementById("customKey").value.trim();
-        var result = await api("/api/admin/generate", {
-          duration: document.getElementById("duration").value,
-          devices: Number(document.getElementById("devices").value),
-          custom_key: customVal || undefined
-        });
+        var customVal = document.getElementById("customKey") ? document.getElementById("customKey").value.trim() : "";
+var result = await api("/api/admin/generate", {
+  duration: document.getElementById("duration").value,
+  devices: Number(document.getElementById("devices").value),
+  custom_key: customVal || undefined
+});
         box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration + " | Device: " + result.device_limit;
         document.getElementById("customKey").value = "";
         loadKeys();
