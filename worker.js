@@ -1,13 +1,6 @@
 /**
- * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run "npm run dev" in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run "npm run deploy" to publish your worker
- *
- * Learn more at https://developers.cloudflare.com/workers/
+ * ADAMZENGGINE WORKER - CLEAN BUILD
  */
-// ADAMZENGGINE WORKER - CLEAN BUILD
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
@@ -201,6 +194,10 @@ function adminPage() {
       --green: #22c55e;
       --blue: #38bdf8;
       --red: #ef4444;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     * {
@@ -741,7 +738,7 @@ function adminPage() {
       </div>
       <div class="field-group">
         <label class="field-label" for="adminSecret">Admin Secret</label>
-        <input id="adminSecret" class="light-input" type="password" placeholder="Masukkan ADMIN_SECRET" />
+        <input id="adminSecret" class="light-input" type="password" placeholder="Masukkan ADMIN_SECRET" onkeydown="if(event.key==='Enter')loginAdmin()" />
       </div>
       <button type="button" class="btn-primary" onclick="loginAdmin()">Sign In</button>
       <div id="loginMessage" class="status-note"></div>
@@ -838,7 +835,7 @@ function adminPage() {
             </div>
           </div>
 
-                    <div class="panel-card" id="secGenerate">
+          <div class="panel-card" id="secGenerate">
             <div class="panel-title"><span>Generate License Key</span></div>
             <div class="form-2col">
               <select id="duration">
@@ -866,6 +863,7 @@ function adminPage() {
             <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button>
             <div id="keyResult" class="result-box"></div>
           </div>
+        </div>
 
         <div>
           <div class="panel-card">
@@ -924,7 +922,7 @@ function adminPage() {
     </main>
   </div>
 
-    <script>
+  <script>
     var adminToken = "";
 
     function jumpTo(id) {
@@ -1043,12 +1041,12 @@ function adminPage() {
           var safeKey = encodeURIComponent(x.license_key);
           var revokeBtn = x.status === "revoked"
             ? "<span style='color:#8f98b8;'>Revoked</span>"
-            : "<button type='button' class='btn-action-revoke' data-k='" + safeKey + "' onclick='revokeKey(decodeURIComponent(this.getAttribute(\"data-k\")))'>Revoke</button>";
+            : "<button type='button' class='btn-action-revoke' data-k='" + safeKey + "' onclick='revokeKey(decodeURIComponent(this.dataset.k))'>Revoke</button>";
 
           out += "<tr><td>" + x.license_key + "</td><td>" + x.status +
             "</td><td>" + (x.is_permanent ? "Permanent" : x.duration_seconds + " detik") +
             "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) +
-            "</td><td><button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.getAttribute(\"data-k\")))'>Reset Dev</button>" +
+            "</td><td><button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.dataset.k))'>Reset Dev</button>" +
             revokeBtn + "</td></tr>";
         });
 
@@ -1140,11 +1138,11 @@ async function handleTelegram(request, env) {
     const botName = env.TELEGRAM_BOT_USERNAME || "USERNAME_BOT";
     const link = "https://t.me/" + botName + "?start=" + user.referral_code;
     await telegramSend(env, chatId,
-      "Selamat datang di AdamzEnggine!\\nKode referral kamu: " + user.referral_code +
-      "\\nLink referral: " + link +
-      "\\nJumlah referral tercatat: " +
+      "Selamat datang di AdamzEnggine!\nKode referral kamu: " + user.referral_code +
+      "\nLink referral: " + link +
+      "\nJumlah referral tercatat: " +
       await countReferrals(env.DB, telegramId) +
-      "\\nCatatan: reward referral akan diatur oleh admin.");
+      "\nCatatan: reward referral akan diatur oleh admin.");
   } else if (text === "/referral") {
     const user = await env.DB.prepare(
       "SELECT referral_code FROM tg_referral_users WHERE telegram_id=?"
@@ -1155,7 +1153,7 @@ async function handleTelegram(request, env) {
       const botName = env.TELEGRAM_BOT_USERNAME || "USERNAME_BOT";
       const count = await countReferrals(env.DB, telegramId);
       await telegramSend(env, chatId, "Link referral: https://t.me/" + botName +
-        "?start=" + user.referral_code + "\\nReferral tercatat: " + count);
+        "?start=" + user.referral_code + "\nReferral tercatat: " + count);
     }
   } else {
     await telegramSend(env, chatId, "Perintah tersedia: /start dan /referral");
@@ -1299,26 +1297,26 @@ export default {
         }
 
         if (path === "/api/admin/reset-device" && request.method === "POST") {
-  const data = await request.json();
-  const licenseKey = String(data.license_key || data.key || "").trim();
-  if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
+          const data = await request.json();
+          const licenseKey = String(data.license_key || data.key || "").trim();
+          if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
 
-  const existing = await env.DB.prepare(
-    "SELECT license_key FROM license_keys WHERE license_key = ?"
-  ).bind(licenseKey).first();
-  if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+          const existing = await env.DB.prepare(
+            "SELECT license_key FROM license_keys WHERE license_key = ?"
+          ).bind(licenseKey).first();
+          if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
 
-  await env.DB.prepare(
-    "UPDATE license_keys SET device_id = NULL WHERE license_key = ?"
-  ).bind(licenseKey).run();
+          await env.DB.prepare(
+            "UPDATE license_keys SET device_id = NULL WHERE license_key = ?"
+          ).bind(licenseKey).run();
 
-  await env.DB.prepare(
-    "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'reset_device', 'owner')"
-  ).bind(licenseKey).run();
+          await env.DB.prepare(
+            "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'reset_device', 'owner')"
+          ).bind(licenseKey).run();
 
-  return json({ ok: true, license_key: licenseKey });
-}
-        
+          return json({ ok: true, license_key: licenseKey });
+        }
+
         if (path === "/api/admin/revoke" && request.method === "POST") {
           const data = await request.json();
           const licenseKey = String(data.license_key || data.key || "").trim();
