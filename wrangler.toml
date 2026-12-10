@@ -1,3 +1,4 @@
-name = "ancient-hat-de9e"
-main = "worker.js"
-compatibility_date = "2026-01-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "adamzenggine"
+database_id = "620b7a3b-8494-40b0-a1b2-a8cdd3ca59bc"
