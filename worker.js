@@ -838,7 +838,7 @@ function adminPage() {
             </div>
           </div>
 
-          <div class="panel-card" id="secGenerate">
+                    <div class="panel-card" id="secGenerate">
             <div class="panel-title"><span>Generate License Key</span></div>
             <div class="form-2col">
               <select id="duration">
@@ -863,10 +863,9 @@ function adminPage() {
               </select>
             </div>
             <input id="customKey" type="text" style="margin-top:10px;" placeholder="Custom Key opsional (contoh: ADAMZ-VIP-001)" />
-            <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button> <input id="customKey" type="text" style="margin-top:10px;" placeholder="Custom Key opsional (contoh: ADAMZ-VIP-001)" />
+            <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button>
             <div id="keyResult" class="result-box"></div>
           </div>
-        </div>
 
         <div>
           <div class="panel-card">
@@ -925,7 +924,7 @@ function adminPage() {
     </main>
   </div>
 
-  <script>
+    <script>
     var adminToken = "";
 
     function jumpTo(id) {
@@ -975,22 +974,22 @@ function adminPage() {
     }
 
     async function generateKey() {
-  var box = document.getElementById('keyResult');
-  try {
-    var customEl = document.getElementById('customKey');
-    var customVal = customEl ? customEl.value.trim() : '';
-    var result = await api('/api/admin/generate', {
-      duration: document.getElementById('duration').value,
-      devices: Number(document.getElementById('devices').value),
-      custom_key: customVal || undefined
-    });
-    box.textContent = 'KEY: ' + result.key + ' | Durasi: ' + result.duration + ' | Device: ' + result.device_limit;
-    if (customEl) customEl.value = '';
-    loadKeys();
-  } catch (e) {
-    box.textContent = e.message;
-  }
-}
+      var box = document.getElementById("keyResult");
+      try {
+        var customEl = document.getElementById("customKey");
+        var customVal = customEl ? customEl.value.trim() : "";
+        var result = await api("/api/admin/generate", {
+          duration: document.getElementById("duration").value,
+          devices: Number(document.getElementById("devices").value),
+          custom_key: customVal || undefined
+        });
+        box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration + " | Device: " + result.device_limit;
+        if (customEl) customEl.value = "";
+        loadKeys();
+      } catch (e) {
+        box.textContent = e.message;
+      }
+    }
 
     async function createReseller() {
       var box = document.getElementById("resellerResult");
