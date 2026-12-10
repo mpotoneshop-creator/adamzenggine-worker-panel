@@ -1299,25 +1299,47 @@ export default {
         }
 
         if (path === "/api/admin/reset-device" && request.method === "POST") {
-          const data = await request.json();
-          const licenseKey = String(data.license_key || data.key || "").trim();
-          if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
+  const data = await request.json();
+  const licenseKey = String(data.license_key || data.key || "").trim();
+  if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
 
-          const existing = await env.DB.prepare(
-            "SELECT license_key FROM license_keys WHERE license_key = ?"
-          ).bind(licenseKey).first();
-          if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+  const existing = await env.DB.prepare(
+    "SELECT license_key FROM license_keys WHERE license_key = ?"
+  ).bind(licenseKey).first();
+  if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
 
-          await env.DB.prepare(
-            "UPDATE license_keys SET device_id = NULL WHERE license_key = ?"
-          ).bind(licenseKey).run();
+  await env.DB.prepare(
+    "UPDATE license_keys SET device_id = NULL WHERE license_key = ?"
+  ).bind(licenseKey).run();
 
-          await env.DB.prepare(
-            "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'reset_device', 'owner')"
-          ).bind(licenseKey).run();
+  await env.DB.prepare(
+    "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'reset_device', 'owner')"
+  ).bind(licenseKey).run();
 
-          return json({ ok: true, license_key: licenseKey });
-        }
+  return json({ ok: true, license_key: licenseKey });
+}
+
+if (path === "/api/admin/revoke" && request.method === "POST") {
+  const data = await request.json();
+  const licenseKey = String(data.license_key || data.key || "").trim();
+  if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
+
+  const existing = await env.DB.prepare(
+    "SELECT license_key FROM license_keys WHERE license_key = ?"
+  ).bind(licenseKey).first();
+  if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+
+  await env.DB.prepare(
+    "UPDATE license_keys SET status = 'revoked' WHERE license_key = ?"
+  ).bind(licenseKey).run();
+
+  await env.DB.prepare(
+    "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'revoked', 'owner')"
+  ).bind(licenseKey).run();
+
+  return json({ ok: true, license_key: licenseKey });
+}
+
 
         if (path === "/api/admin/revoke" && request.method === "POST") {
           const data = await request.json();
