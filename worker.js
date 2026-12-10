@@ -164,129 +164,858 @@ async function createLicense(db, options, actor) {
                                                                               }
 
 function adminPage() {
-  return html(`<!doctype html>
-<html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AdamzEnggine Panel</title>
-<style>
-body{margin:0;padding:18px;background:#101116;color:#f4f4f5;font:15px Arial}
-h2{color:#ff6262}section{background:#20222b;padding:16px;margin:14px 0;border-radius:12px}
-input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:7px 0;border-radius:7px;border:1px solid #555;background:#30333e;color:white}
-button{background:#bd3038;border:0;font-weight:bold}small{color:#bbb}.result{overflow-wrap:anywhere;color:#8ff0a4}
-table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:8px;border-bottom:1px solid #555;text-align:left;overflow-wrap:anywhere}
-</style></head><body>
-<h2>ADAMZENGGINE LICENSE PANEL</h2>
-<section><h3>Login Admin</h3>
-<input id="adminSecret" type="password" placeholder="Masukkan ADMIN_SECRET">
-<button onclick="loginAdmin()">MASUK</button><div id="loginMessage"></div></section>
-<div id="dashboard" hidden>
-<section><h3>Generate License Key</h3>
-<select id="duration">
-<option value="1h">1 Jam</option><option value="3h">3 Jam</option>
-<option value="6h">6 Jam</option><option value="12h">12 Jam</option>
-<option value="1d">1 Hari</option><option value="3d">3 Hari</option>
-<option value="7d">7 Hari</option><option value="14d">14 Hari</option>
-<option value="30d">30 Hari</option><option value="permanent">Permanent</option>
-</select>
-<select id="devices">
-<option value="1">1 Device</option><option value="2">2 Device</option>
-<option value="3">3 Device</option><option value="5">5 Device</option>
-<option value="10">10 Device</option><option value="100000">Unlimited Device</option>
-</select>
-<button onclick="generateKey()">GENERATE KEY</button><div id="keyResult" class="result"></div>
-</section>
-<section><h3>Buat Akun Reseller</h3>
-<input id="resellerUser" placeholder="Username (3-32 karakter)">
-<input id="resellerPass" type="password" placeholder="Password minimal 12 karakter">
-<input id="resellerQuota" type="number" min="1" value="50" placeholder="Kuota pembuatan key">
-<select id="resellerDevices">
-<option value="1">Maksimal 1 device per key</option>
-<option value="2">Maksimal 2 device per key</option>
-<option value="3">Maksimal 3 device per key</option>
-<option value="5">Maksimal 5 device per key</option>
-<option value="10">Maksimal 10 device per key</option>
-<option value="100000">Unlimited device</option>
-</select>
-<button onclick="createReseller()">BUAT RESELLER</button><div id="resellerResult"></div>
-</section>
-<section><h3>Daftar License</h3><button onclick="loadKeys()">REFRESH</button><div id="keysList"></div></section>
-<section><h3>Daftar Reseller</h3><button onclick="loadResellers()">REFRESH</button><div id="resellerList"></div></section>
-</div>
-<script>
-var adminToken = "";
-async function api(path, data) {
-  var response = await fetch(path, {
-    method: data ? "POST" : "GET",
-    headers: {"Authorization":"Bearer " + adminToken,"Content-Type":"application/json"},
-    body: data ? JSON.stringify(data) : undefined
-  });
-  var result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Permintaan gagal");
-  return result;
+  return html(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADAMZ ENGGINE • License Manager</title>
+  <style>
+    :root {
+      --bg-main: #090a14;
+      --bg-grad-a: rgba(124, 58, 237, 0.22);
+      --bg-grad-b: rgba(59, 130, 246, 0.14);
+      --sidebar-bg: #0c0e1c;
+      --card-bg: #121528;
+      --card-soft: #171b33;
+      --border: rgba(148, 163, 255, 0.13);
+      --border-purple: rgba(139, 92, 246, 0.45);
+      --text: #f3f4f8;
+      --muted: #8f98b8;
+      --purple: #7c3aed;
+      --purple-bright: #8b5cf6;
+      --green: #22c55e;
+      --blue: #38bdf8;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 20% 10%, var(--bg-grad-a), transparent 42%),
+        radial-gradient(circle at 85% 85%, var(--bg-grad-b), transparent 45%),
+        var(--bg-main);
+    }
+
+    /* LOGIN SCREEN */
+    .login-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .login-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--purple-bright), #5b21b6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      margin-bottom: 14px;
+      box-shadow: 0 10px 25px rgba(124, 58, 237, 0.38);
+    }
+
+    .login-title {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .login-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .field-group {
+      margin-bottom: 14px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 255, 0.18);
+      background: var(--card-soft);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    input.light-input {
+      background: #e9edf7;
+      color: #111827;
+      border-color: transparent;
+      font-weight: 500;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--purple-bright);
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 11px 16px;
+      border: 0;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--purple-bright), var(--purple));
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(124, 58, 237, 0.35);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .status-note {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .login-footer {
+      margin-top: 16px;
+      font-size: 11.5px;
+      color: #6b7394;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* DASHBOARD LAYOUT */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .brand-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--purple-bright), #4c1d95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .brand-name {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .brand-role {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .nav-section {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #646d8e;
+      padding: 10px 10px 6px;
+      text-transform: uppercase;
+    }
+
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 11px;
+      margin-bottom: 4px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover,
+    .nav-btn.active {
+      background: rgba(124, 58, 237, 0.18);
+      color: #fff;
+    }
+
+    .sidebar-foot {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .user-chip {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .btn-logout {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .main-area {
+      flex: 1;
+      padding: 20px 24px 48px;
+      overflow-x: hidden;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .page-title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .page-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .balance-pill {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      text-align: right;
+    }
+
+    .balance-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .balance-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--green);
+      margin-top: 2px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+    }
+
+    .stat-card.cta-purple {
+      background: linear-gradient(135deg, #6d28d9 0%, #4c1d95 100%);
+      border-color: var(--border-purple);
+      cursor: pointer;
+    }
+
+    .stat-head {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .stat-card.cta-purple .stat-head,
+    .stat-card.cta-purple .stat-meta {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .stat-num {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .stat-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: 1.85fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .panel-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .perf-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--card-soft);
+      border: 1px solid rgba(148, 163, 255, 0.08);
+      margin-bottom: 9px;
+    }
+
+    .perf-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .perf-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(124, 58, 237, 0.25);
+      color: #ddd6fe;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .tag-role {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(124, 58, 237, 0.22);
+      color: #c4b5fd;
+      margin-left: 6px;
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .quick-btn {
+      padding: 14px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-soft);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .quick-btn:hover {
+      border-color: var(--purple-bright);
+    }
+
+    .info-line {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(148, 163, 255, 0.08);
+      font-size: 12px;
+    }
+
+    .info-line:last-child {
+      border-bottom: 0;
+    }
+
+    .form-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-mini {
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card-soft);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .result-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: #0b0e1c;
+      border: 1px dashed rgba(139, 92, 246, 0.45);
+      color: #86efac;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .result-box:empty {
+      display: none;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(148, 163, 255, 0.1);
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .content-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .app-shell {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+      }
+      .form-2col {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="loginScreen" class="login-shell">
+    <div class="login-logo">A</div>
+    <div class="login-title">Welcome Back</div>
+    <div class="login-sub">Sign in to AdamzEnggine License Panel</div>
+
+    <div class="login-card">
+      <div class="field-group">
+        <label class="field-label" for="adminUserDisplay">Admin Alias</label>
+        <input id="adminUserDisplay" class="light-input" type="text" value="Adam" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="adminSecret">Admin Secret</label>
+        <input id="adminSecret" class="light-input" type="password" placeholder="Masukkan ADMIN_SECRET" />
+      </div>
+      <button type="button" class="btn-primary" onclick="loginAdmin()">Sign In</button>
+      <div id="loginMessage" class="status-note"></div>
+    </div>
+
+    <div class="login-footer">
+      ADAMZ ENGGINE • Cloudflare Worker Control Panel<br />
+      © 2026 AdamzEnggine
+    </div>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="dashboard" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-avatar">A</div>
+          <div>
+            <div class="brand-name" id="sidebarName">Adam</div>
+            <div class="brand-role">License Manager</div>
+          </div>
+        </div>
+
+        <div class="nav-section">Main</div>
+        <button type="button" class="nav-btn active" onclick="jumpTo('secOverview')">Overview</button>
+        <button type="button" class="nav-btn" onclick="jumpTo('secGenerate')">Generate Keys</button>
+        <button type="button" class="nav-btn" onclick="jumpTo('secLicenses')">License Manager</button>
+
+        <div class="nav-section">Configuration</div>
+        <button type="button" class="nav-btn" onclick="jumpTo('secReseller')">Create New User</button>
+        <button type="button" class="nav-btn" onclick="jumpTo('secResellerList')">Manage Users</button>
+      </div>
+
+      <div class="sidebar-foot">
+        <div class="user-chip" id="chipUser">Adam • Owner</div>
+        <button type="button" class="btn-logout" onclick="logoutAdmin()">Logout Session</button>
+      </div>
+    </aside>
+
+    <main class="main-area" id="secOverview">
+      <div class="top-bar">
+        <div>
+          <div class="page-title">Overview</div>
+          <div class="page-sub" id="welcomeSub">Welcome back, Adam</div>
+        </div>
+        <div class="balance-pill">
+          <div class="balance-label">Quota Pool</div>
+          <div class="balance-val" id="quotaSummary">ACTIVE</div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-head">Total Licenses</div>
+          <div class="stat-num" id="statTotal">0</div>
+          <div class="stat-meta">All time generated</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head">Active Keys</div>
+          <div class="stat-num" id="statActive">0</div>
+          <div class="stat-meta" style="color:#4ade80;">Currently running</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head">Unused Stock</div>
+          <div class="stat-num" id="statUnused">0</div>
+          <div class="stat-meta">Keys ready to claim</div>
+        </div>
+        <div class="stat-card cta-purple" onclick="jumpTo('secGenerate')">
+          <div class="stat-head">Generate Keys</div>
+          <div class="stat-num" style="font-size:16px;">Create Key</div>
+          <div class="stat-meta">Generate new license instantly</div>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <div>
+          <div class="panel-card">
+            <div class="panel-title">
+              <span>Top Performance</span>
+              <button type="button" class="btn-mini" onclick="loadResellers()">REFRESH</button>
+            </div>
+            <div id="topPerformanceBox">
+              <div class="perf-row">
+                <div class="perf-left">
+                  <div class="perf-badge">A</div>
+                  <div>
+                    <strong>Adam</strong><span class="tag-role">OWNER</span>
+                  </div>
+                </div>
+                <div style="text-align:right;">
+                  <strong id="perfKeysCount">0</strong>
+                  <div style="font-size:10px;color:#8f98b8;">KEYS</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" id="secGenerate">
+            <div class="panel-title"><span>Generate License Key</span></div>
+            <div class="form-2col">
+              <select id="duration">
+                <option value="1h">1 Jam</option>
+                <option value="3h">3 Jam</option>
+                <option value="6h">6 Jam</option>
+                <option value="12h">12 Jam</option>
+                <option value="1d">1 Hari</option>
+                <option value="3d">3 Hari</option>
+                <option value="7d">7 Hari</option>
+                <option value="14d">14 Hari</option>
+                <option value="30d">30 Hari</option>
+                <option value="permanent">Permanent</option>
+              </select>
+              <select id="devices">
+                <option value="1">1 Device</option>
+                <option value="2">2 Device</option>
+                <option value="3">3 Device</option>
+                <option value="5">5 Device</option>
+                <option value="10">10 Device</option>
+                <option value="100000">Unlimited Device</option>
+              </select>
+            </div>
+            <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button>
+            <div id="keyResult" class="result-box"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-card">
+            <div class="panel-title"><span>Quick Access</span></div>
+            <div class="quick-grid">
+              <button type="button" class="quick-btn" onclick="jumpTo('secGenerate')">+ Generate</button>
+              <button type="button" class="quick-btn" onclick="jumpTo('secLicenses')">Licenses</button>
+              <button type="button" class="quick-btn" style="grid-column:1 / -1;" onclick="jumpTo('secReseller')">+ Create Reseller</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-title"><span>Account Info</span></div>
+            <div class="info-line"><span style="color:#8f98b8;">Username</span><strong id="infoUser">Adam</strong></div>
+            <div class="info-line"><span style="color:#8f98b8;">Role</span><span class="tag-role" style="margin:0;">OWNER</span></div>
+            <div class="info-line"><span style="color:#8f98b8;">Resellers</span><strong id="infoResellers">0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card" id="secReseller">
+        <div class="panel-title"><span>Buat Akun Reseller</span></div>
+        <div class="form-2col">
+          <input id="resellerUser" placeholder="Username (3-32 karakter)" />
+          <input id="resellerPass" type="password" placeholder="Password minimal 12 karakter" />
+          <input id="resellerQuota" type="number" min="1" value="50" placeholder="Kuota pembuatan key" />
+          <select id="resellerDevices">
+            <option value="1">Maksimal 1 device per key</option>
+            <option value="2">Maksimal 2 device per key</option>
+            <option value="3">Maksimal 3 device per key</option>
+            <option value="5">Maksimal 5 device per key</option>
+            <option value="10">Maksimal 10 device per key</option>
+            <option value="100000">Unlimited device</option>
+          </select>
+        </div>
+        <button type="button" class="btn-primary" style="margin-top:10px;" onclick="createReseller()">BUAT RESELLER</button>
+        <div id="resellerResult" class="status-note"></div>
+      </div>
+
+      <div class="panel-card" id="secLicenses">
+        <div class="panel-title">
+          <span>Recent Activity & License Manager</span>
+          <button type="button" class="btn-mini" onclick="loadKeys()">REFRESH</button>
+        </div>
+        <div id="keysList" class="table-scroll"></div>
+      </div>
+
+      <div class="panel-card" id="secResellerList">
+        <div class="panel-title">
+          <span>Daftar Reseller</span>
+          <button type="button" class="btn-mini" onclick="loadResellers()">REFRESH</button>
+        </div>
+        <div id="resellerList" class="table-scroll"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    var adminToken = "";
+
+    function jumpTo(id) {
+      var el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function logoutAdmin() {
+      adminToken = "";
+      document.getElementById("dashboard").hidden = true;
+      document.getElementById("loginScreen").style.display = "flex";
+      document.getElementById("loginMessage").textContent = "Session cleared.";
+    }
+
+    async function api(path, data) {
+      var response = await fetch(path, {
+        method: data ? "POST" : "GET",
+        headers: {
+          "Authorization": "Bearer " + adminToken,
+          "Content-Type": "application/json"
+        },
+        body: data ? JSON.stringify(data) : undefined
+      });
+      var result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Permintaan gagal");
+      return result;
+    }
+
+    async function loginAdmin() {
+      adminToken = document.getElementById("adminSecret").value;
+      var alias = document.getElementById("adminUserDisplay").value || "Adam";
+      try {
+        await api("/api/admin/stats");
+        document.getElementById("sidebarName").textContent = alias;
+        document.getElementById("welcomeSub").textContent = "Welcome back, " + alias;
+        document.getElementById("infoUser").textContent = alias;
+        document.getElementById("chipUser").textContent = alias + " • Owner";
+        document.getElementById("loginScreen").style.display = "none";
+        document.getElementById("dashboard").hidden = false;
+        document.getElementById("loginMessage").textContent = "Login berhasil.";
+        loadKeys();
+        loadResellers();
+      } catch (e) {
+        document.getElementById("loginMessage").textContent = e.message;
+        adminToken = "";
+      }
+    }
+
+    async function generateKey() {
+      var box = document.getElementById("keyResult");
+      try {
+        var result = await api("/api/admin/generate", {
+          duration: document.getElementById("duration").value,
+          devices: Number(document.getElementById("devices").value)
+        });
+        box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration + " | Device: " + result.device_limit;
+        loadKeys();
+      } catch (e) {
+        box.textContent = e.message;
+      }
+    }
+
+    async function createReseller() {
+      var box = document.getElementById("resellerResult");
+      try {
+        var result = await api("/api/admin/resellers", {
+          username: document.getElementById("resellerUser").value,
+          password: document.getElementById("resellerPass").value,
+          key_quota: Number(document.getElementById("resellerQuota").value),
+          max_devices: Number(document.getElementById("resellerDevices").value)
+        });
+        box.textContent = "Reseller berhasil dibuat: " + result.username;
+        loadResellers();
+      } catch (e) {
+        box.textContent = e.message;
+      }
+    }
+
+    async function loadKeys() {
+      try {
+        var result = await api("/api/admin/keys");
+        var keys = result.keys || [];
+        var activeCount = 0;
+        var unusedCount = 0;
+
+        var out = "<table><tr><th>Key</th><th>Status</th><th>Durasi</th><th>Device</th></tr>";
+        keys.forEach(function(x) {
+          if (x.status === "active") activeCount += 1;
+          if (x.status === "unused") unusedCount += 1;
+          out += "<tr><td>" + x.license_key + "</td><td>" + x.status +
+            "</td><td>" + (x.is_permanent ? "Permanent" : x.duration_seconds + " detik") +
+            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) + "</td></tr>";
+        });
+
+        document.getElementById("keysList").innerHTML = out + "</table>";
+        document.getElementById("statTotal").textContent = String(keys.length);
+        document.getElementById("statActive").textContent = String(activeCount);
+        document.getElementById("statUnused").textContent = String(unusedCount);
+        document.getElementById("perfKeysCount").textContent = String(keys.length);
+      } catch (e) {
+        document.getElementById("keysList").textContent = e.message;
+      }
+    }
+
+    async function loadResellers() {
+      try {
+        var result = await api("/api/admin/resellers");
+        var list = result.resellers || [];
+        document.getElementById("infoResellers").textContent = String(list.length);
+
+        var out = "<table><tr><th>Username</th><th>Kuota</th><th>Terpakai</th><th>Device</th></tr>";
+        list.forEach(function(x) {
+          out += "<tr><td>" + x.username + "</td><td>" + x.key_quota +
+            "</td><td>" + x.keys_created + "</td><td>" +
+            (x.max_devices >= 100000 ? "Unlimited" : x.max_devices) + "</td></tr>";
+        });
+        document.getElementById("resellerList").innerHTML = out + "</table>";
+      } catch (e) {
+        document.getElementById("resellerList").textContent = e.message;
+      }
+    }
+  </script>
+</body>
+</html>`);
 }
-async function loginAdmin() {
-  adminToken = document.getElementById("adminSecret").value;
-  try {
-    await api("/api/admin/stats");
-    document.getElementById("dashboard").hidden = false;
-    document.getElementById("loginMessage").textContent = "Login berhasil.";
-    loadKeys(); loadResellers();
-  } catch (e) {
-    document.getElementById("loginMessage").textContent = e.message;
-    adminToken = "";
-  }
-}
-async function generateKey() {
-  var box = document.getElementById("keyResult");
-  try {
-    var result = await api("/api/admin/generate", {
-      duration: document.getElementById("duration").value,
-      devices: Number(document.getElementById("devices").value)
-    });
-    box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration +
-      " | Device: " + result.device_limit;
-    loadKeys();
-  } catch (e) { box.textContent = e.message; }
-}
-async function createReseller() {
-  var box = document.getElementById("resellerResult");
-  try {
-    var result = await api("/api/admin/resellers", {
-      username: document.getElementById("resellerUser").value,
-      password: document.getElementById("resellerPass").value,
-      key_quota: Number(document.getElementById("resellerQuota").value),
-      max_devices: Number(document.getElementById("resellerDevices").value)
-    });
-    box.textContent = "Reseller berhasil dibuat: " + result.username;
-    loadResellers();
-  } catch (e) { box.textContent = e.message; }
-}
-async function loadKeys() {
-  try {
-    var result = await api("/api/admin/keys");
-    var out = "<table><tr><th>Key</th><th>Status</th><th>Durasi</th><th>Device</th></tr>";
-    result.keys.forEach(function(x) {
-      out += "<tr><td>" + x.license_key + "</td><td>" + x.status +
-        "</td><td>" + (x.is_permanent ? "Permanent" : x.duration_seconds + " detik") +
-        "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) + "</td></tr>";
-    });
-    document.getElementById("keysList").innerHTML = out + "</table>";
-  } catch (e) { document.getElementById("keysList").textContent = e.message; }
-}
-async function loadResellers() {
-  try {
-    var result = await api("/api/admin/resellers");
-    var out = "<table><tr><th>Username</th><th>Kuota</th><th>Terpakai</th><th>Device</th></tr>";
-    result.resellers.forEach(function(x) {
-      out += "<tr><td>" + x.username + "</td><td>" + x.key_quota +
-        "</td><td>" + x.keys_created + "</td><td>" +
-        (x.max_devices >= 100000 ? "Unlimited" : x.max_devices) + "</td></tr>";
-    });
-    document.getElementById("resellerList").innerHTML = out + "</table>";
-  } catch (e) { document.getElementById("resellerList").textContent = e.message; }
-}
-</script></body></html>`);
-}
+
 
 async function telegramSend(env, chatId, text) {
   if (!env.TELEGRAM_BOT_TOKEN) return;
