@@ -1,0 +1,3 @@
+name = "ancient-hat-de9e"
+main = "worker.js"
+compatibility_date = "2026-01-01"
