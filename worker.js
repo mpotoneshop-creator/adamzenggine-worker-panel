@@ -116,7 +116,6 @@ async function setup(db) {
     "invited_id TEXT NOT NULL UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
   ).run();
 
-  // Add these columns to an older license_keys table if they do not exist yet.
   try {
     await db.prepare(
       "ALTER TABLE license_keys ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 86400"
@@ -130,38 +129,53 @@ async function setup(db) {
 }
 
 async function createLicense(db, options, actor) {
-    const duration = options.duration;
-      if (!Object.prototype.hasOwnProperty.call(DURATIONS, duration)) {
-          throw new Error("Pilihan durasi tidak valid.");
-            }
+  const duration = options.duration;
+  if (!Object.prototype.hasOwnProperty.call(DURATIONS, duration)) {
+    throw new Error("Pilihan durasi tidak valid.");
+  }
 
-              const deviceLimit = Number(options.devices);
-                if (!Number.isInteger(deviceLimit) || deviceLimit < 1 || deviceLimit > 100000) {
-                    throw new Error("Batas device tidak valid.");
-                      }
+  const deviceLimit = Number(options.devices);
+  if (!Number.isInteger(deviceLimit) || deviceLimit < 1 || deviceLimit > 100000) {
+    throw new Error("Batas device tidak valid.");
+  }
 
-                        const key = makeKey();
-                          const seconds = DURATIONS[duration];
-                            const days = seconds === 0 ? 0 : Math.ceil(seconds / 86400);
-                              const permanent = duration === "permanent" ? 1 : 0;
+  const rawCustom = String(options.custom_key || "").trim().toUpperCase();
+  let key = makeKey();
 
-                                await db.prepare(
-                                    "INSERT INTO license_keys " +
-                                        "(license_key, status, duration_days, device_limit, claimed_by, duration_seconds, is_permanent) " +
-                                            "VALUES (?, 'unused', ?, ?, ?, ?, ?)"
-                                              ).bind(key, days, deviceLimit, actor, seconds, permanent).run();
+  if (rawCustom) {
+    if (!/^[A-Z0-9_-]{4,64}$/.test(rawCustom)) {
+      throw new Error("Custom key hanya boleh huruf A-Z, angka 0-9, strip (-), atau underscore (_) sepanjang 4-64 karakter.");
+    }
+    const existing = await db.prepare(
+      "SELECT license_key FROM license_keys WHERE license_key = ?"
+    ).bind(rawCustom).first();
+    if (existing) {
+      throw new Error("Custom key sudah terdaftar, gunakan key lain.");
+    }
+    key = rawCustom;
+  }
 
-                                                await db.prepare(
-                                                    "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'generated', ?)"
-                                                      ).bind(key, actor).run();
+  const seconds = DURATIONS[duration];
+  const days = seconds === 0 ? 0 : Math.ceil(seconds / 86400);
+  const permanent = duration === "permanent" ? 1 : 0;
 
-                                                          return {
-                                                                key,
-                                                                    duration,
-                                                                        device_limit: deviceLimit >= 100000 ? "unlimited" : deviceLimit,
-                                                                            status: "unused"
-                                                                              };
-                                                                              }
+  await db.prepare(
+    "INSERT INTO license_keys " +
+    "(license_key, status, duration_days, device_limit, claimed_by, duration_seconds, is_permanent) " +
+    "VALUES (?, 'unused', ?, ?, ?, ?, ?)"
+  ).bind(key, days, deviceLimit, actor, seconds, permanent).run();
+
+  await db.prepare(
+    "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'generated', ?)"
+  ).bind(key, actor).run();
+
+  return {
+    key,
+    duration,
+    device_limit: deviceLimit >= 100000 ? "unlimited" : deviceLimit,
+    status: "unused"
+  };
+}
 
 function adminPage() {
   return html(`<!DOCTYPE html>
@@ -205,7 +219,6 @@ function adminPage() {
         var(--bg-main);
     }
 
-    /* LOGIN SCREEN */
     .login-shell {
       min-height: 100vh;
       display: flex;
@@ -309,6 +322,7 @@ function adminPage() {
       font-size: 12.5px;
       color: var(--muted);
       min-height: 18px;
+      overflow-wrap: anywhere;
     }
 
     .login-footer {
@@ -319,7 +333,6 @@ function adminPage() {
       line-height: 1.6;
     }
 
-    /* DASHBOARD LAYOUT */
     .app-shell {
       display: flex;
       min-height: 100vh;
@@ -629,6 +642,29 @@ function adminPage() {
       cursor: pointer;
     }
 
+    .btn-action-reset {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 4px;
+    }
+
+    .btn-action-revoke {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .result-box {
       margin-top: 10px;
       padding: 10px 12px;
@@ -693,7 +729,6 @@ function adminPage() {
   </style>
 </head>
 <body>
-  <!-- LOGIN VIEW -->
   <div id="loginScreen" class="login-shell">
     <div class="login-logo">A</div>
     <div class="login-title">Welcome Back</div>
@@ -718,7 +753,6 @@ function adminPage() {
     </div>
   </div>
 
-  <!-- DASHBOARD VIEW -->
   <div id="dashboard" class="app-shell" hidden>
     <aside class="sidebar">
       <div>
@@ -828,6 +862,7 @@ function adminPage() {
                 <option value="100000">Unlimited Device</option>
               </select>
             </div>
+            <input id="customKey" type="text" style="margin-top:10px;" placeholder="Custom Key opsional (contoh: ADAMZ-VIP-001)" />
             <button type="button" class="btn-primary" style="margin-top:10px;" onclick="generateKey()">GENERATE KEY</button>
             <div id="keyResult" class="result-box"></div>
           </div>
@@ -876,6 +911,7 @@ function adminPage() {
           <span>Recent Activity & License Manager</span>
           <button type="button" class="btn-mini" onclick="loadKeys()">REFRESH</button>
         </div>
+        <div id="keyActionNotice" class="status-note" style="margin-bottom:8px;"></div>
         <div id="keysList" class="table-scroll"></div>
       </div>
 
@@ -941,11 +977,14 @@ function adminPage() {
     async function generateKey() {
       var box = document.getElementById("keyResult");
       try {
+        var customVal = document.getElementById("customKey").value.trim();
         var result = await api("/api/admin/generate", {
           duration: document.getElementById("duration").value,
-          devices: Number(document.getElementById("devices").value)
+          devices: Number(document.getElementById("devices").value),
+          custom_key: customVal || undefined
         });
         box.textContent = "KEY: " + result.key + " | Durasi: " + result.duration + " | Device: " + result.device_limit;
+        document.getElementById("customKey").value = "";
         loadKeys();
       } catch (e) {
         box.textContent = e.message;
@@ -968,6 +1007,28 @@ function adminPage() {
       }
     }
 
+    async function resetDeviceKey(keyValue) {
+      var notice = document.getElementById("keyActionNotice");
+      try {
+        var result = await api("/api/admin/reset-device", { license_key: keyValue });
+        notice.textContent = "Device di-reset untuk key: " + result.license_key;
+        loadKeys();
+      } catch (e) {
+        notice.textContent = e.message;
+      }
+    }
+
+    async function revokeKey(keyValue) {
+      var notice = document.getElementById("keyActionNotice");
+      try {
+        var result = await api("/api/admin/revoke", { license_key: keyValue });
+        notice.textContent = "Key berhasil di-revoke: " + result.license_key;
+        loadKeys();
+      } catch (e) {
+        notice.textContent = e.message;
+      }
+    }
+
     async function loadKeys() {
       try {
         var result = await api("/api/admin/keys");
@@ -975,13 +1036,20 @@ function adminPage() {
         var activeCount = 0;
         var unusedCount = 0;
 
-        var out = "<table><tr><th>Key</th><th>Status</th><th>Durasi</th><th>Device</th></tr>";
+        var out = "<table><tr><th>Key</th><th>Status</th><th>Durasi</th><th>Device</th><th>Aksi</th></tr>";
         keys.forEach(function(x) {
           if (x.status === "active") activeCount += 1;
           if (x.status === "unused") unusedCount += 1;
+          var safeKey = encodeURIComponent(x.license_key);
+          var revokeBtn = x.status === "revoked"
+            ? "<span style='color:#8f98b8;'>Revoked</span>"
+            : "<button type='button' class='btn-action-revoke' data-k='" + safeKey + "' onclick='revokeKey(decodeURIComponent(this.getAttribute(\"data-k\")))'>Revoke</button>";
+
           out += "<tr><td>" + x.license_key + "</td><td>" + x.status +
             "</td><td>" + (x.is_permanent ? "Permanent" : x.duration_seconds + " detik") +
-            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) + "</td></tr>";
+            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) +
+            "</td><td><button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.getAttribute(\"data-k\")))'>Reset Dev</button>" +
+            revokeBtn + "</td></tr>";
         });
 
         document.getElementById("keysList").innerHTML = out + "</table>";
@@ -1015,7 +1083,6 @@ function adminPage() {
 </body>
 </html>`);
 }
-
 
 async function telegramSend(env, chatId, text) {
   if (!env.TELEGRAM_BOT_TOKEN) return;
@@ -1113,104 +1180,102 @@ export default {
       await setup(env.DB);
       const url = new URL(request.url);
       const path = url.pathname;
-        if (path === "/api/validate" && request.method === "POST") {
-                let body = {};
-                      try {
-                              body = await request.json();
-                                    } catch (err) {
-                                            return json({ valid: false, reason: "Format request tidak valid." }, 400);
-                                                  }
 
-                                                        try {
-                                                                const key = String(body.key || body.license_key || "").trim();
-                                                                        const deviceId = String(body.device_id || body.deviceId || body.hwid || "").trim();
+      if (path === "/api/validate" && request.method === "POST") {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch (err) {
+          return json({ valid: false, reason: "Format request tidak valid." }, 400);
+        }
 
-                                                                                if (!key) {
-                                                                                          return json({ valid: false, reason: "Key lisensi kosong." }, 400);
-                                                                                                  }
+        try {
+          const key = String(body.key || body.license_key || "").trim();
+          const deviceId = String(body.device_id || body.deviceId || body.hwid || "").trim();
 
-                                                                                                          const res = await env.DB.prepare(
-                                                                                                                    "SELECT rowid, * FROM license_keys"
-                                                                                                                            ).all();
-                                                                                                                            const rows = res?.results || [];
-                                                                                                                            const row = rows.find((r) => String(r.key_code || r.key || r.license_key || "").trim() === key);
+          if (!key) {
+            return json({ valid: false, reason: "Key lisensi kosong." }, 400);
+          }
 
-                                                                                                                                    if (!row) {
-                                                                                                                                              return json({ valid: false, reason: "Key tidak valid atau tidak terdaftar." }, 200);
-                                                                                                                                                      }
+          const res = await env.DB.prepare(
+            "SELECT rowid, * FROM license_keys"
+          ).all();
+          const rows = res?.results || [];
+          const row = rows.find((r) => String(r.key_code || r.key || r.license_key || "").trim() === key);
 
-                                                                                                                                                                      const devCol = "device_id" in row ? "device_id" : ("hwid" in row ? "hwid" : null);
-                                                                                                                                                                              if (devCol && !row[devCol] && deviceId) {
-                                                                                                                                                                                        const idCol = row.id !== undefined ? "id" : ("key_code" in row ? "key_code" : ("license_key" in row ? "license_key" : "key"));
-                                                                                                                                                                                                  const idVal = row[idCol];
-                                                                                                                                                                                                            if (idVal !== undefined && idVal !== null) {
-                                                                                                                                                                                                                        await env.DB.prepare(
-                                                                                                                                                                                                                                      `UPDATE license_keys SET ${devCol} = ? WHERE ${idCol} = ?`
-                                                                                                                                                                                                                                                  ).bind(deviceId, idVal).run();
-                                                                                                                                                                                                                                                            }
-                                                                                                                                                                                                                                                                    }
+          if (!row) {
+            return json({ valid: false, reason: "Key tidak valid atau tidak terdaftar." }, 200);
+          }
 
-                                                                                                                                                                                        if (!row.device_id && deviceId) {
-                                                                                                                                                                                                  await env.DB.prepare(
-                                                                                                                                                                                                              "UPDATE license_keys SET device_id = ? WHERE rowid = ?"
-                                                                                                                                                                                                                        ).bind(deviceId, row.rowid).run();
-                                                                                                                                                                                                                                }
+          if (String(row.status || "").toLowerCase() === "revoked") {
+            return json({ valid: false, reason: "Key telah dicabut (revoked)." }, 200);
+          }
 
-                                                                                                                                                                                                                                        return json({
-                                                                                                                                                                                                                                                  valid: true,
-                                                                                                                                                                                                                                                            reason: "Lisensi aktif.",
-                                                                                                                                                                                                                                                                      device_id: deviceId || row.device_id || "",
-                                                                                                                                                                                                                                                                              }, 200);
-                                                                                                                                                                                                                                                                                    } catch (err) {
-                                                                                                                                                                                                                                                                                            return json({
-                                                                                                                                                                                                                                                                                                      valid: false,
-                                                                                                                                                                                                                                                                                                                reason: "Error server: " + String(err?.message || err),
-                                                                                                                                                                                                                                                                                                                        }, 500);
-                                                                                                                                                                                                                                                                                                                              }
-                                                                                                                                                                                                                                                                                                                                  }
-                                                                                                        
+          const devCol = "device_id" in row ? "device_id" : ("hwid" in row ? "hwid" : null);
+          if (devCol && !row[devCol] && deviceId) {
+            const idCol = row.id !== undefined ? "id" : ("key_code" in row ? "key_code" : ("license_key" in row ? "license_key" : "key"));
+            const idVal = row[idCol];
+            if (idVal !== undefined && idVal !== null) {
+              await env.DB.prepare(
+                `UPDATE license_keys SET ${devCol} = ? WHERE ${idCol} = ?`
+              ).bind(deviceId, idVal).run();
+            }
+          }
 
-// BOT CLAIM KEY ENDPOINT
-if (path === "/api/bot/claim" && request.method === "POST") {
-  const supplied = request.headers.get("X-Bot-Secret") || "";
+          if (!row.device_id && deviceId) {
+            await env.DB.prepare(
+              "UPDATE license_keys SET device_id = ? WHERE rowid = ?"
+            ).bind(deviceId, row.rowid).run();
+          }
 
-    if (!env.BOT_API_SECRET ||
-          !safeEqual(supplied, env.BOT_API_SECRET)) {
-              return json({ error: "Unauthorized" }, 401);
-                }
+          return json({
+            valid: true,
+            reason: "Lisensi aktif.",
+            device_id: deviceId || row.device_id || "",
+          }, 200);
+        } catch (err) {
+          return json({
+            valid: false,
+            reason: "Error server: " + String(err?.message || err),
+          }, 500);
+        }
+      }
 
-                  const data = await request.json();
-                    const telegramId = String(data.telegram_id || "");
+      if (path === "/api/bot/claim" && request.method === "POST") {
+        const supplied = request.headers.get("X-Bot-Secret") || "";
 
-                      if (!/^\d{1,20}$/.test(telegramId)) {
-                          return json({ error: "Telegram ID tidak valid" }, 400);
-                            }
+        if (!env.BOT_API_SECRET || !safeEqual(supplied, env.BOT_API_SECRET)) {
+          return json({ error: "Unauthorized" }, 401);
+        }
 
-                              try {
-                                  const license = await createLicense(
-                                        env.DB,
-                                              {
-                                                      duration: "1d",
-                                                              devices: 1
-                                                                    },
-                                                                          "telegram:" + telegramId
-                                                                              );
+        const data = await request.json();
+        const telegramId = String(data.telegram_id || "");
 
-                                                                                  return json({
-                                                                                        ok: true,
-                                                                                              key: license.key,
-                                                                                                    duration: "1d",
-                                                                                                          device_limit: 1
-                                                                                                              });
+        if (!/^\d{1,20}$/.test(telegramId)) {
+          return json({ error: "Telegram ID tidak valid" }, 400);
+        }
 
-                                                                                                            } catch (e) {
-                                                                                                                console.error("BOT CLAIM ERROR:", e);
-                                                                                                                  return json({
-                                                                                                                      error: e.message,
-                                                                                                                          detail: e.cause?.message || null
-                                                                                                                            }, 500);
-                                                                                                                            }
-                                                                                                            }
+        try {
+          const license = await createLicense(
+            env.DB,
+            { duration: "1d", devices: 1 },
+            "telegram:" + telegramId
+          );
+
+          return json({
+            ok: true,
+            key: license.key,
+            duration: "1d",
+            device_limit: 1
+          });
+        } catch (e) {
+          console.error("BOT CLAIM ERROR:", e);
+          return json({
+            error: e.message,
+            detail: e.cause?.message || null
+          }, 500);
+        }
+      }
 
       if (path === "/" || path === "/panel" || path === "/admin") return adminPage();
       if (path === "/telegram" && request.method === "POST") return handleTelegram(request, env);
@@ -1231,6 +1296,48 @@ if (path === "/api/bot/claim" && request.method === "POST") {
           try {
             return json({ ok: true, ...await createLicense(env.DB, data, "owner") });
           } catch (e) { return json({ error: e.message }, 400); }
+        }
+
+        if (path === "/api/admin/reset-device" && request.method === "POST") {
+          const data = await request.json();
+          const licenseKey = String(data.license_key || data.key || "").trim();
+          if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
+
+          const existing = await env.DB.prepare(
+            "SELECT license_key FROM license_keys WHERE license_key = ?"
+          ).bind(licenseKey).first();
+          if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+
+          await env.DB.prepare(
+            "UPDATE license_keys SET device_id = NULL WHERE license_key = ?"
+          ).bind(licenseKey).run();
+
+          await env.DB.prepare(
+            "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'reset_device', 'owner')"
+          ).bind(licenseKey).run();
+
+          return json({ ok: true, license_key: licenseKey });
+        }
+
+        if (path === "/api/admin/revoke" && request.method === "POST") {
+          const data = await request.json();
+          const licenseKey = String(data.license_key || data.key || "").trim();
+          if (!licenseKey) return json({ error: "License key wajib diisi." }, 400);
+
+          const existing = await env.DB.prepare(
+            "SELECT license_key FROM license_keys WHERE license_key = ?"
+          ).bind(licenseKey).first();
+          if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+
+          await env.DB.prepare(
+            "UPDATE license_keys SET status = 'revoked' WHERE license_key = ?"
+          ).bind(licenseKey).run();
+
+          await env.DB.prepare(
+            "INSERT INTO license_audit (license_key, action, actor) VALUES (?, 'revoked', 'owner')"
+          ).bind(licenseKey).run();
+
+          return json({ ok: true, license_key: licenseKey });
         }
 
         if (path === "/api/admin/keys") {
