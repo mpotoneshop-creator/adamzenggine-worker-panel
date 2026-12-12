@@ -1195,41 +1195,71 @@ export default {
             return json({ valid: false, reason: "Key lisensi kosong." }, 400);
           }
 
-          const res = await env.DB.prepare(
-            "SELECT rowid, * FROM license_keys"
-          ).all();
-          const rows = res?.results || [];
-          const row = rows.find((r) => String(r.key_code || r.key || r.license_key || "").trim() === key);
+          const row = await env.DB.prepare(
+            "SELECT rowid, * FROM license_keys WHERE license_key = ?"
+          ).bind(key).first();
 
           if (!row) {
             return json({ valid: false, reason: "Key tidak valid atau tidak terdaftar." }, 200);
           }
 
-          if (String(row.status || "").toLowerCase() === "revoked") {
-            return json({ valid: false, reason: "Key telah dicabut (revoked)." }, 200);
+          const status = String(row.status || "").toLowerCase();
+          if (status === "revoked" || status === "expired") {
+            return json({ valid: false, reason: "Key telah " + status + "." }, 200);
           }
 
-          const devCol = "device_id" in row ? "device_id" : ("hwid" in row ? "hwid" : null);
-          if (devCol && !row[devCol] && deviceId) {
-            const idCol = row.id !== undefined ? "id" : ("key_code" in row ? "key_code" : ("license_key" in row ? "license_key" : "key"));
-            const idVal = row[idCol];
-            if (idVal !== undefined && idVal !== null) {
+          const now = Date.now();
+          const isPermanent = Number(row.is_permanent || 0) === 1;
+          const deviceLimit = Number(row.device_limit || 1);
+          let devices = String(row.device_id || "").split(",").filter(Boolean);
+          let expiresAt = row.expires_at || null;
+
+          if (status === "unused") {
+            const durSec = Number(row.duration_seconds || 86400);
+            expiresAt = isPermanent ? null : new Date(now + durSec * 1000).toISOString();
+            if (deviceId && !devices.includes(deviceId)) {
+              devices.push(deviceId);
+            }
+
+            await env.DB.prepare(
+              "UPDATE license_keys SET status = 'active', device_id = ?, expires_at = ? WHERE rowid = ?"
+            ).bind(devices.join(","), expiresAt, row.rowid).run();
+          } else {
+            if (!isPermanent && expiresAt && Date.parse(expiresAt) <= now) {
               await env.DB.prepare(
-                `UPDATE license_keys SET ${devCol} = ? WHERE ${idCol} = ?`
-              ).bind(deviceId, idVal).run();
+                "UPDATE license_keys SET status = 'expired' WHERE rowid = ?"
+              ).bind(row.rowid).run();
+              return json({ valid: false, reason: "Masa aktif lisensi telah habis." }, 200);
+            }
+
+            if (deviceId && !devices.includes(deviceId)) {
+              if (deviceLimit < 100000 && devices.length >= deviceLimit) {
+                return json({ valid: false, reason: "Batas maksimal device tercapai." }, 200);
+              }
+              devices.push(deviceId);
+              await env.DB.prepare(
+                "UPDATE license_keys SET device_id = ? WHERE rowid = ?"
+              ).bind(devices.join(","), row.rowid).run();
             }
           }
 
-          if (!row.device_id && deviceId) {
-            await env.DB.prepare(
-              "UPDATE license_keys SET device_id = ? WHERE rowid = ?"
-            ).bind(deviceId, row.rowid).run();
+          let remainingText = "Permanent";
+          if (!isPermanent && expiresAt) {
+            const diffMs = Math.max(0, Date.parse(expiresAt) - now);
+            const totalHours = Math.floor(diffMs / 3600000);
+            const days = Math.floor(totalHours / 24);
+            const hours = totalHours % 24;
+            remainingText = days + "d " + hours + "h";
           }
 
           return json({
             valid: true,
             reason: "Lisensi aktif.",
-            device_id: deviceId || row.device_id || "",
+            seller: "AdamzStore",
+            device_id: deviceId || devices[0] || "",
+            expires_at: expiresAt,
+            permanent: isPermanent,
+            remaining: remainingText
           }, 200);
         } catch (err) {
           return json({
@@ -1238,6 +1268,7 @@ export default {
           }, 500);
         }
       }
+
 
       if (path === "/api/bot/claim" && request.method === "POST") {
         const supplied = request.headers.get("X-Bot-Secret") || "";
