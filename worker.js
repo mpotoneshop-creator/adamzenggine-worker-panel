@@ -1195,9 +1195,12 @@ export default {
             return json({ valid: false, reason: "Key lisensi kosong." }, 400);
           }
 
-          const row = await env.DB.prepare(
-            "SELECT rowid, * FROM license_keys WHERE license_key = ?"
-          ).bind(key).first();
+          const res = await env.DB.prepare("SELECT rowid, * FROM license_keys").all();
+          const rows = res?.results || [];
+          const row = rows.find((r) => {
+            const kVal = r.license_key ?? r.key_code ?? r.key ?? "";
+            return String(kVal).trim() === key;
+          });
 
           if (!row) {
             return json({ valid: false, reason: "Key tidak valid atau tidak terdaftar." }, 200);
@@ -1208,27 +1211,61 @@ export default {
             return json({ valid: false, reason: "Key telah " + status + "." }, 200);
           }
 
+          const hasCol = (col) => Object.prototype.hasOwnProperty.call(row, col);
+          const idCol = row.rowid !== undefined && row.rowid !== null
+            ? "rowid"
+            : (row.id !== undefined && row.id !== null
+              ? "id"
+              : (hasCol("license_key") ? "license_key" : (hasCol("key_code") ? "key_code" : "key")));
+          const idVal = row[idCol] ?? null;
+
+          const devCol = hasCol("device_id") ? "device_id" : (hasCol("hwid") ? "hwid" : null);
+          const hasStatusCol = hasCol("status");
+          const hasExpiresCol = hasCol("expires_at");
+
           const now = Date.now();
-          const isPermanent = Number(row.is_permanent || 0) === 1;
-          const deviceLimit = Number(row.device_limit || 1);
-          let devices = String(row.device_id || "").split(",").filter(Boolean);
-          let expiresAt = row.expires_at || null;
+          const isPermanent = Number(row.is_permanent ?? 0) === 1;
+          const deviceLimit = Number(row.device_limit ?? 1) || 1;
+          const rawDevStr = devCol && row[devCol] != null ? String(row[devCol]) : "";
+          let devices = rawDevStr.split(",").map((s) => s.trim()).filter(Boolean);
+          let expiresAt = hasExpiresCol && row.expires_at ? String(row.expires_at) : null;
 
           if (status === "unused") {
-            const durSec = Number(row.duration_seconds || 86400);
+            const durSec = Number(row.duration_seconds ?? 86400) || 86400;
             expiresAt = isPermanent ? null : new Date(now + durSec * 1000).toISOString();
             if (deviceId && !devices.includes(deviceId)) {
               devices.push(deviceId);
             }
 
-            await env.DB.prepare(
-              "UPDATE license_keys SET status = 'active', device_id = ?, expires_at = ? WHERE rowid = ?"
-            ).bind(devices.join(","), expiresAt, row.rowid).run();
+            if (idVal !== null) {
+              const sets = [];
+              const binds = [];
+              if (hasStatusCol) {
+                sets.push("status = ?");
+                binds.push("active");
+              }
+              if (devCol) {
+                sets.push(`${devCol} = ?`);
+                binds.push(devices.length > 0 ? devices.join(",") : null);
+              }
+              if (hasExpiresCol) {
+                sets.push("expires_at = ?");
+                binds.push(expiresAt ?? null);
+              }
+              if (sets.length > 0) {
+                binds.push(idVal);
+                await env.DB.prepare(
+                  `UPDATE license_keys SET ${sets.join(", ")} WHERE ${idCol} = ?`
+                ).bind(...binds).run();
+              }
+            }
           } else {
-            if (!isPermanent && expiresAt && Date.parse(expiresAt) <= now) {
-              await env.DB.prepare(
-                "UPDATE license_keys SET status = 'expired' WHERE rowid = ?"
-              ).bind(row.rowid).run();
+            if (!isPermanent && expiresAt && !Number.isNaN(Date.parse(expiresAt)) && Date.parse(expiresAt) <= now) {
+              if (idVal !== null && hasStatusCol) {
+                await env.DB.prepare(
+                  `UPDATE license_keys SET status = 'expired' WHERE ${idCol} = ?`
+                ).bind(idVal).run();
+              }
               return json({ valid: false, reason: "Masa aktif lisensi telah habis." }, 200);
             }
 
@@ -1237,14 +1274,16 @@ export default {
                 return json({ valid: false, reason: "Batas maksimal device tercapai." }, 200);
               }
               devices.push(deviceId);
-              await env.DB.prepare(
-                "UPDATE license_keys SET device_id = ? WHERE rowid = ?"
-              ).bind(devices.join(","), row.rowid).run();
+              if (idVal !== null && devCol) {
+                await env.DB.prepare(
+                  `UPDATE license_keys SET ${devCol} = ? WHERE ${idCol} = ?`
+                ).bind(devices.join(","), idVal).run();
+              }
             }
           }
 
           let remainingText = "Permanent";
-          if (!isPermanent && expiresAt) {
+          if (!isPermanent && expiresAt && !Number.isNaN(Date.parse(expiresAt))) {
             const diffMs = Math.max(0, Date.parse(expiresAt) - now);
             const totalHours = Math.floor(diffMs / 3600000);
             const days = Math.floor(totalHours / 24);
@@ -1268,6 +1307,7 @@ export default {
           }, 500);
         }
       }
+
 
 
       if (path === "/api/bot/claim" && request.method === "POST") {
