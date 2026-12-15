@@ -1,5 +1,5 @@
 /**
- * ADAMZENGGINE WORKER - CLEAN FULL BUILD
+ * ADAMZENGGINE WORKER - FULL BUILD WITH 1-BY-1 DEVICE INSPECTOR
  */
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -208,6 +208,7 @@ function adminPage() {
       --purple-bright: #8b5cf6;
       --green: #22c55e;
       --blue: #38bdf8;
+      --amber: #f59e0b;
       --red: #ef4444;
     }
 
@@ -664,6 +665,20 @@ function adminPage() {
       font-weight: 700;
       cursor: pointer;
       margin-right: 4px;
+      margin-bottom: 3px;
+    }
+
+    .btn-action-view {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(139, 92, 246, 0.48);
+      background: rgba(139, 92, 246, 0.18);
+      color: #ddd6fe;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 4px;
+      margin-bottom: 3px;
     }
 
     .btn-action-reset {
@@ -676,6 +691,7 @@ function adminPage() {
       font-weight: 700;
       cursor: pointer;
       margin-right: 4px;
+      margin-bottom: 3px;
     }
 
     .btn-action-revoke {
@@ -687,6 +703,18 @@ function adminPage() {
       font-size: 10.5px;
       font-weight: 700;
       cursor: pointer;
+      margin-bottom: 3px;
+    }
+
+    .dev-pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      font-size: 11px;
+      font-weight: 700;
     }
 
     .result-box {
@@ -728,6 +756,116 @@ function adminPage() {
       color: var(--muted);
       font-size: 11px;
       text-transform: uppercase;
+    }
+
+    /* MODAL DEVICE 1 PER 1 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 6, 14, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card-bg);
+      border: 1px solid var(--border-purple);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .modal-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 3px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .device-list-box {
+      max-height: 340px;
+      overflow-y: auto;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0b0e1c;
+    }
+
+    .device-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 255, 0.08);
+    }
+
+    .device-item:last-child {
+      border-bottom: 0;
+    }
+
+    .device-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .device-num {
+      flex-shrink: 0;
+      min-width: 30px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: rgba(124, 58, 237, 0.25);
+      color: #ddd6fe;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .device-id-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #f3f4f8;
+      overflow-wrap: anywhere;
+    }
+
+    .device-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .modal-foot {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
 
     @media (max-width: 900px) {
@@ -949,8 +1087,35 @@ function adminPage() {
     </main>
   </div>
 
+  <!-- MODAL CEK DEVICE 1 PER 1 -->
+  <div id="deviceModal" class="modal-backdrop" hidden onclick="if(event.target===this)closeDeviceModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">Daftar Device Terhubung (1 per 1)</div>
+          <div class="modal-sub" id="modalKeySubtitle">-</div>
+        </div>
+        <button type="button" class="btn-mini" onclick="closeDeviceModal()">TUTUP</button>
+      </div>
+
+      <input id="deviceSearchInput" type="text" placeholder="Cari Device ID / HWID..." oninput="renderModalDeviceList()" />
+
+      <div id="modalDeviceList" class="device-list-box"></div>
+
+      <div class="modal-foot">
+        <span id="modalDeviceSummary" style="font-size:12px;color:#8f98b8;">0 device</span>
+        <div>
+          <button type="button" class="btn-action-reset" onclick="resetCurrentModalDevices()">Reset Semua Device</button>
+          <button type="button" class="btn-mini" onclick="closeDeviceModal()">Selesai</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     var adminToken = "";
+    var cachedKeys = [];
+    var activeModalKey = "";
 
     function escHtml(str) {
       return String(str == null ? "" : str)
@@ -959,6 +1124,13 @@ function adminPage() {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
+
+    function parseDeviceArray(raw) {
+      return String(raw == null ? "" : raw)
+        .split(",")
+        .map(function(s) { return s.trim(); })
+        .filter(Boolean);
     }
 
     function copyText(val, el) {
@@ -979,6 +1151,8 @@ function adminPage() {
 
     function logoutAdmin() {
       adminToken = "";
+      cachedKeys = [];
+      closeDeviceModal();
       document.getElementById("adminSecret").value = "";
       document.getElementById("dashboard").hidden = true;
       document.getElementById("loginScreen").style.display = "flex";
@@ -1056,12 +1230,94 @@ function adminPage() {
       }
     }
 
+    function openDeviceModal(keyValue) {
+      activeModalKey = keyValue;
+      document.getElementById("deviceSearchInput").value = "";
+      document.getElementById("deviceModal").hidden = false;
+      renderModalDeviceList();
+    }
+
+    function closeDeviceModal() {
+      activeModalKey = "";
+      document.getElementById("deviceModal").hidden = true;
+    }
+
+    function renderModalDeviceList() {
+      if (!activeModalKey) return;
+      var item = cachedKeys.find(function(k) { return k.license_key === activeModalKey; });
+      var listBox = document.getElementById("modalDeviceList");
+      var subBox = document.getElementById("modalKeySubtitle");
+      var sumBox = document.getElementById("modalDeviceSummary");
+
+      if (!item) {
+        listBox.innerHTML = "<div style='padding:14px;color:#8f98b8;font-size:12px;'>Key tidak ditemukan.</div>";
+        return;
+      }
+
+      var devices = parseDeviceArray(item.device_id);
+      var limitLabel = item.device_limit >= 100000 ? "Unlimited" : String(item.device_limit);
+      subBox.textContent = item.license_key + " • Kapasitas: " + devices.length + " / " + limitLabel;
+      sumBox.textContent = "Total terhubung: " + devices.length + " device";
+
+      var keyword = document.getElementById("deviceSearchInput").value.trim().toLowerCase();
+      var indexed = devices.map(function(dev, idx) {
+        return { num: idx + 1, id: dev };
+      }).filter(function(entry) {
+        return !keyword || entry.id.toLowerCase().indexOf(keyword) !== -1;
+      });
+
+      if (indexed.length === 0) {
+        listBox.innerHTML = "<div style='padding:16px;text-align:center;color:#8f98b8;font-size:12px;'>" +
+          (devices.length === 0 ? "Belum ada device yang login menggunakan key ini." : "Tidak ada device yang cocok dengan pencarian.") +
+          "</div>";
+        return;
+      }
+
+      var htmlRows = "";
+      indexed.forEach(function(entry) {
+        var safeDev = encodeURIComponent(entry.id);
+        htmlRows += "<div class='device-item'>" +
+          "<div class='device-left'>" +
+            "<span class='device-num'>#" + entry.num + "</span>" +
+            "<span class='device-id-text'>" + escHtml(entry.id) + "</span>" +
+          "</div>" +
+          "<div class='device-actions'>" +
+            "<button type='button' class='btn-action-copy' data-d='" + safeDev + "' onclick='copyText(decodeURIComponent(this.dataset.d), this)'>Copy</button>" +
+            "<button type='button' class='btn-action-revoke' data-d='" + safeDev + "' onclick='removeSingleDevice(decodeURIComponent(this.dataset.d))'>Hapus</button>" +
+          "</div>" +
+        "</div>";
+      });
+      listBox.innerHTML = htmlRows;
+    }
+
+    async function removeSingleDevice(deviceId) {
+      if (!activeModalKey || !deviceId) return;
+      var notice = document.getElementById("keyActionNotice");
+      try {
+        await api("/api/admin/remove-device", {
+          license_key: activeModalKey,
+          device_id: deviceId
+        });
+        notice.textContent = "Device " + deviceId + " dihapus dari key " + activeModalKey;
+        await loadKeys();
+        renderModalDeviceList();
+      } catch (e) {
+        notice.textContent = e.message;
+      }
+    }
+
+    async function resetCurrentModalDevices() {
+      if (!activeModalKey) return;
+      await resetDeviceKey(activeModalKey);
+      renderModalDeviceList();
+    }
+
     async function resetDeviceKey(keyValue) {
       var notice = document.getElementById("keyActionNotice");
       try {
         var result = await api("/api/admin/reset-device", { license_key: keyValue });
-        notice.textContent = "Device di-reset untuk key: " + result.license_key;
-        loadKeys();
+        notice.textContent = "Semua device di-reset untuk key: " + result.license_key;
+        await loadKeys();
       } catch (e) {
         notice.textContent = e.message;
       }
@@ -1072,7 +1328,7 @@ function adminPage() {
       try {
         var result = await api("/api/admin/revoke", { license_key: keyValue });
         notice.textContent = "Key berhasil di-revoke: " + result.license_key;
-        loadKeys();
+        await loadKeys();
       } catch (e) {
         notice.textContent = e.message;
       }
@@ -1082,6 +1338,7 @@ function adminPage() {
       try {
         var result = await api("/api/admin/keys");
         var keys = result.keys || [];
+        cachedKeys = keys;
         var activeCount = 0;
         var unusedCount = 0;
 
@@ -1089,18 +1346,24 @@ function adminPage() {
         keys.forEach(function(x) {
           if (x.status === "active") activeCount += 1;
           if (x.status === "unused") unusedCount += 1;
+          var devArr = parseDeviceArray(x.device_id);
+          var limitText = x.device_limit >= 100000 ? "Unlimited" : String(x.device_limit);
           var safeKey = encodeURIComponent(x.license_key);
+
           var copyBtn = "<button type='button' class='btn-action-copy' data-k='" + safeKey + "' onclick='copyText(decodeURIComponent(this.dataset.k), this)'>Copy</button>";
+          var viewDevBtn = "<button type='button' class='btn-action-view' data-k='" + safeKey + "' onclick='openDeviceModal(decodeURIComponent(this.dataset.k))'>Cek Device (" + devArr.length + ")</button>";
+          var resetBtn = "<button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.dataset.k))'>Reset Dev</button>";
           var revokeBtn = x.status === "revoked"
             ? "<span style='color:#8f98b8;'>Revoked</span>"
             : "<button type='button' class='btn-action-revoke' data-k='" + safeKey + "' onclick='revokeKey(decodeURIComponent(this.dataset.k))'>Revoke</button>";
 
-          out += "<tr><td>" + escHtml(x.license_key) + "</td><td>" + escHtml(x.status) +
-            "</td><td>" + (x.is_permanent ? "Permanent" : escHtml(x.duration_seconds) + " detik") +
-            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : escHtml(x.device_limit)) +
-            "</td><td>" + copyBtn +
-            "<button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.dataset.k))'>Reset Dev</button>" +
-            revokeBtn + "</td></tr>";
+          out += "<tr>" +
+            "<td>" + escHtml(x.license_key) + "</td>" +
+            "<td>" + escHtml(x.status) + "</td>" +
+            "<td>" + (x.is_permanent ? "Permanent" : escHtml(x.duration_seconds) + " detik") + "</td>" +
+            "<td><span class='dev-pill'>" + devArr.length + " / " + escHtml(limitText) + "</span></td>" +
+            "<td>" + copyBtn + viewDevBtn + resetBtn + revokeBtn + "</td>" +
+          "</tr>";
         });
 
         document.getElementById("keysList").innerHTML = out + "</table>";
@@ -1439,6 +1702,36 @@ export default {
           }
         }
 
+        if (path === "/api/admin/remove-device" && request.method === "POST") {
+          const data = await request.json();
+          const licenseKey = String(data.license_key || data.key || "").trim();
+          const targetDevice = String(data.device_id || "").trim();
+          if (!licenseKey || !targetDevice) {
+            return json({ error: "License key dan device_id wajib diisi." }, 400);
+          }
+
+          const existing = await env.DB.prepare(
+            "SELECT license_key, device_id FROM license_keys WHERE license_key = ?"
+          ).bind(licenseKey).first();
+          if (!existing) return json({ error: "Key tidak ditemukan." }, 404);
+
+          const updatedList = String(existing.device_id || "")
+            .split(",")
+            .map(s => s.trim())
+            .filter(Boolean)
+            .filter(d => d !== targetDevice);
+
+          await env.DB.prepare(
+            "UPDATE license_keys SET device_id = ? WHERE license_key = ?"
+          ).bind(updatedList.length > 0 ? updatedList.join(",") : null, licenseKey).run();
+
+          await env.DB.prepare(
+            "INSERT INTO license_audit (license_key, action, actor) VALUES (?, ?, 'owner')"
+          ).bind(licenseKey, "remove_device:" + targetDevice).run();
+
+          return json({ ok: true, license_key: licenseKey, devices: updatedList });
+        }
+
         if (path === "/api/admin/reset-device" && request.method === "POST") {
           const data = await request.json();
           const licenseKey = String(data.license_key || data.key || "").trim();
@@ -1483,7 +1776,7 @@ export default {
 
         if (path === "/api/admin/keys") {
           const result = await env.DB.prepare(
-            "SELECT license_key,status,duration_seconds,is_permanent,device_limit,created_at,expires_at " +
+            "SELECT license_key,status,duration_seconds,is_permanent,device_limit,device_id,created_at,expires_at " +
             "FROM license_keys ORDER BY rowid DESC LIMIT 100"
           ).all();
           return json({ keys: result.results });
