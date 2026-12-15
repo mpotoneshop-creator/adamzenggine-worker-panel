@@ -1,9 +1,9 @@
 /**
- * ADAMZENGGINE WORKER - CLEAN BUILD
+ * ADAMZENGGINE WORKER - CLEAN FULL BUILD
  */
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Bot-Secret",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
 };
 
@@ -22,7 +22,7 @@ function html(body) {
 
 function getBearer(request) {
   const value = request.headers.get("Authorization") || "";
-  return value.replace(/^Bearer\s+/i, "");
+  return value.replace(/^Bearer\s+/i, "").trim();
 }
 
 function safeEqual(a, b) {
@@ -81,6 +81,21 @@ const DURATIONS = {
 };
 
 async function setup(db) {
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS license_keys (" +
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+    "license_key TEXT UNIQUE NOT NULL, " +
+    "status TEXT NOT NULL DEFAULT 'unused', " +
+    "duration_days INTEGER NOT NULL DEFAULT 1, " +
+    "duration_seconds INTEGER NOT NULL DEFAULT 86400, " +
+    "is_permanent INTEGER NOT NULL DEFAULT 0, " +
+    "device_limit INTEGER NOT NULL DEFAULT 1, " +
+    "device_id TEXT, " +
+    "claimed_by TEXT, " +
+    "created_at TEXT DEFAULT CURRENT_TIMESTAMP, " +
+    "expires_at TEXT)"
+  ).run();
+
   await db.prepare(
     "CREATE TABLE IF NOT EXISTS reseller_accounts (" +
     "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, " +
@@ -639,6 +654,18 @@ function adminPage() {
       cursor: pointer;
     }
 
+    .btn-action-copy {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 4px;
+    }
+
     .btn-action-reset {
       padding: 5px 8px;
       border-radius: 6px;
@@ -824,7 +851,7 @@ function adminPage() {
                 <div class="perf-left">
                   <div class="perf-badge">A</div>
                   <div>
-                    <strong>Adam</strong><span class="tag-role">OWNER</span>
+                    <strong id="perfOwnerName">Adam</strong><span class="tag-role">OWNER</span>
                   </div>
                 </div>
                 <div style="text-align:right;">
@@ -925,6 +952,26 @@ function adminPage() {
   <script>
     var adminToken = "";
 
+    function escHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function copyText(val, el) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(val);
+      }
+      if (el) {
+        var old = el.textContent;
+        el.textContent = "Copied";
+        setTimeout(function() { el.textContent = old; }, 1200);
+      }
+    }
+
     function jumpTo(id) {
       var el = document.getElementById(id);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -932,6 +979,7 @@ function adminPage() {
 
     function logoutAdmin() {
       adminToken = "";
+      document.getElementById("adminSecret").value = "";
       document.getElementById("dashboard").hidden = true;
       document.getElementById("loginScreen").style.display = "flex";
       document.getElementById("loginMessage").textContent = "Session cleared.";
@@ -952,13 +1000,14 @@ function adminPage() {
     }
 
     async function loginAdmin() {
-      adminToken = document.getElementById("adminSecret").value;
-      var alias = document.getElementById("adminUserDisplay").value || "Adam";
+      adminToken = document.getElementById("adminSecret").value.trim();
+      var alias = document.getElementById("adminUserDisplay").value.trim() || "Adam";
       try {
         await api("/api/admin/stats");
         document.getElementById("sidebarName").textContent = alias;
         document.getElementById("welcomeSub").textContent = "Welcome back, " + alias;
         document.getElementById("infoUser").textContent = alias;
+        document.getElementById("perfOwnerName").textContent = alias;
         document.getElementById("chipUser").textContent = alias + " • Owner";
         document.getElementById("loginScreen").style.display = "none";
         document.getElementById("dashboard").hidden = false;
@@ -993,12 +1042,14 @@ function adminPage() {
       var box = document.getElementById("resellerResult");
       try {
         var result = await api("/api/admin/resellers", {
-          username: document.getElementById("resellerUser").value,
+          username: document.getElementById("resellerUser").value.trim(),
           password: document.getElementById("resellerPass").value,
           key_quota: Number(document.getElementById("resellerQuota").value),
           max_devices: Number(document.getElementById("resellerDevices").value)
         });
         box.textContent = "Reseller berhasil dibuat: " + result.username;
+        document.getElementById("resellerUser").value = "";
+        document.getElementById("resellerPass").value = "";
         loadResellers();
       } catch (e) {
         box.textContent = e.message;
@@ -1039,14 +1090,16 @@ function adminPage() {
           if (x.status === "active") activeCount += 1;
           if (x.status === "unused") unusedCount += 1;
           var safeKey = encodeURIComponent(x.license_key);
+          var copyBtn = "<button type='button' class='btn-action-copy' data-k='" + safeKey + "' onclick='copyText(decodeURIComponent(this.dataset.k), this)'>Copy</button>";
           var revokeBtn = x.status === "revoked"
             ? "<span style='color:#8f98b8;'>Revoked</span>"
             : "<button type='button' class='btn-action-revoke' data-k='" + safeKey + "' onclick='revokeKey(decodeURIComponent(this.dataset.k))'>Revoke</button>";
 
-          out += "<tr><td>" + x.license_key + "</td><td>" + x.status +
-            "</td><td>" + (x.is_permanent ? "Permanent" : x.duration_seconds + " detik") +
-            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : x.device_limit) +
-            "</td><td><button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.dataset.k))'>Reset Dev</button>" +
+          out += "<tr><td>" + escHtml(x.license_key) + "</td><td>" + escHtml(x.status) +
+            "</td><td>" + (x.is_permanent ? "Permanent" : escHtml(x.duration_seconds) + " detik") +
+            "</td><td>" + (x.device_limit >= 100000 ? "Unlimited" : escHtml(x.device_limit)) +
+            "</td><td>" + copyBtn +
+            "<button type='button' class='btn-action-reset' data-k='" + safeKey + "' onclick='resetDeviceKey(decodeURIComponent(this.dataset.k))'>Reset Dev</button>" +
             revokeBtn + "</td></tr>";
         });
 
@@ -1068,9 +1121,9 @@ function adminPage() {
 
         var out = "<table><tr><th>Username</th><th>Kuota</th><th>Terpakai</th><th>Device</th></tr>";
         list.forEach(function(x) {
-          out += "<tr><td>" + x.username + "</td><td>" + x.key_quota +
-            "</td><td>" + x.keys_created + "</td><td>" +
-            (x.max_devices >= 100000 ? "Unlimited" : x.max_devices) + "</td></tr>";
+          out += "<tr><td>" + escHtml(x.username) + "</td><td>" + escHtml(x.key_quota) +
+            "</td><td>" + escHtml(x.keys_created) + "</td><td>" +
+            (x.max_devices >= 100000 ? "Unlimited" : escHtml(x.max_devices)) + "</td></tr>";
         });
         document.getElementById("resellerList").innerHTML = out + "</table>";
       } catch (e) {
@@ -1098,7 +1151,13 @@ async function handleTelegram(request, env) {
     if (!safeEqual(supplied, env.TELEGRAM_WEBHOOK_SECRET)) return json({ error: "Unauthorized" }, 401);
   }
 
-  const update = await request.json();
+  let update;
+  try {
+    update = await request.json();
+  } catch (e) {
+    return json({ ok: true });
+  }
+
   const message = update.message;
   if (!message || !message.chat || !message.from || !message.text) return json({ ok: true });
 
@@ -1137,12 +1196,15 @@ async function handleTelegram(request, env) {
 
     const botName = env.TELEGRAM_BOT_USERNAME || "USERNAME_BOT";
     const link = "https://t.me/" + botName + "?start=" + user.referral_code;
-    await telegramSend(env, chatId,
+    await telegramSend(
+      env,
+      chatId,
       "Selamat datang di AdamzEnggine!\nKode referral kamu: " + user.referral_code +
       "\nLink referral: " + link +
       "\nJumlah referral tercatat: " +
       await countReferrals(env.DB, telegramId) +
-      "\nCatatan: reward referral akan diatur oleh admin.");
+      "\nCatatan: reward referral akan diatur oleh admin."
+    );
   } else if (text === "/referral") {
     const user = await env.DB.prepare(
       "SELECT referral_code FROM tg_referral_users WHERE telegram_id=?"
@@ -1152,8 +1214,12 @@ async function handleTelegram(request, env) {
     } else {
       const botName = env.TELEGRAM_BOT_USERNAME || "USERNAME_BOT";
       const count = await countReferrals(env.DB, telegramId);
-      await telegramSend(env, chatId, "Link referral: https://t.me/" + botName +
-        "?start=" + user.referral_code + "\nReferral tercatat: " + count);
+      await telegramSend(
+        env,
+        chatId,
+        "Link referral: https://t.me/" + botName +
+        "?start=" + user.referral_code + "\nReferral tercatat: " + count
+      );
     }
   } else {
     await telegramSend(env, chatId, "Perintah tersedia: /start dan /referral");
@@ -1195,12 +1261,18 @@ export default {
             return json({ valid: false, reason: "Key lisensi kosong." }, 400);
           }
 
-          const res = await env.DB.prepare("SELECT rowid, * FROM license_keys").all();
-          const rows = res?.results || [];
-          const row = rows.find((r) => {
-            const kVal = r.license_key ?? r.key_code ?? r.key ?? "";
-            return String(kVal).trim() === key;
-          });
+          let row = await env.DB.prepare(
+            "SELECT rowid, * FROM license_keys WHERE license_key = ?"
+          ).bind(key).first();
+
+          if (!row) {
+            const res = await env.DB.prepare("SELECT rowid, * FROM license_keys").all();
+            const rows = res?.results || [];
+            row = rows.find((r) => {
+              const kVal = r.license_key ?? r.key_code ?? r.key ?? "";
+              return String(kVal).trim() === key;
+            });
+          }
 
           if (!row) {
             return json({ valid: false, reason: "Key tidak valid atau tidak terdaftar." }, 200);
@@ -1303,12 +1375,10 @@ export default {
         } catch (err) {
           return json({
             valid: false,
-            reason: "Error server: " + String(err?.message || err),
+            reason: "Error server: " + String(err?.message || err)
           }, 500);
         }
       }
-
-
 
       if (path === "/api/bot/claim" && request.method === "POST") {
         const supplied = request.headers.get("X-Bot-Secret") || "";
@@ -1364,7 +1434,9 @@ export default {
           const data = await request.json();
           try {
             return json({ ok: true, ...await createLicense(env.DB, data, "owner") });
-          } catch (e) { return json({ error: e.message }, 400); }
+          } catch (e) {
+            return json({ error: e.message }, 400);
+          }
         }
 
         if (path === "/api/admin/reset-device" && request.method === "POST") {
@@ -1412,14 +1484,14 @@ export default {
         if (path === "/api/admin/keys") {
           const result = await env.DB.prepare(
             "SELECT license_key,status,duration_seconds,is_permanent,device_limit,created_at,expires_at " +
-            "FROM license_keys ORDER BY id DESC LIMIT 100"
+            "FROM license_keys ORDER BY rowid DESC LIMIT 100"
           ).all();
           return json({ keys: result.results });
         }
 
         if (path === "/api/admin/resellers" && request.method === "POST") {
           const data = await request.json();
-          const username = String(data.username || "");
+          const username = String(data.username || "").trim();
           const password = String(data.password || "");
           const quota = Number(data.key_quota);
           const maxDevices = Number(data.max_devices);
@@ -1436,7 +1508,9 @@ export default {
               "INSERT INTO reseller_accounts (username,password_hash,password_salt,key_quota,max_devices) VALUES (?,?,?,?,?)"
             ).bind(username, hashed.hash, hashed.salt, quota, maxDevices).run();
             return json({ ok: true, username });
-          } catch (e) { return json({ error: "Username reseller sudah digunakan." }, 409); }
+          } catch (e) {
+            return json({ error: "Username reseller sudah digunakan." }, 409);
+          }
         }
 
         if (path === "/api/admin/resellers") {
@@ -1451,7 +1525,7 @@ export default {
 
       if (path === "/api/reseller/generate" && request.method === "POST") {
         const data = await request.json();
-        const username = String(data.username || "");
+        const username = String(data.username || "").trim();
         const password = String(data.password || "");
         const reseller = await env.DB.prepare(
           "SELECT * FROM reseller_accounts WHERE username=? AND active=1"
@@ -1473,7 +1547,9 @@ export default {
             "UPDATE reseller_accounts SET keys_created=keys_created+1 WHERE id=?"
           ).bind(reseller.id).run();
           return json({ ok: true, ...license });
-        } catch (e) { return json({ error: e.message }, 400); }
+        } catch (e) {
+          return json({ error: e.message }, 400);
+        }
       }
 
       if (path === "/api/license/validate" && request.method === "POST") {
@@ -1484,7 +1560,7 @@ export default {
         if (!key || !deviceId) return json({ valid: false, reason: "missing_fields" }, 400);
 
         const license = await env.DB.prepare(
-          "SELECT * FROM license_keys WHERE license_key=?"
+          "SELECT rowid, * FROM license_keys WHERE license_key=?"
         ).bind(key).first();
 
         if (!license) return json({ valid: false, reason: "not_found" });
@@ -1493,7 +1569,7 @@ export default {
         }
 
         const now = Date.now();
-        let devices = (license.device_id || "").split(",").filter(Boolean);
+        let devices = (license.device_id || "").split(",").map(s => s.trim()).filter(Boolean);
 
         if (license.status === "unused") {
           const expiresAt = license.is_permanent
@@ -1501,16 +1577,16 @@ export default {
             : new Date(now + Number(license.duration_seconds || 86400) * 1000).toISOString();
 
           await env.DB.prepare(
-            "UPDATE license_keys SET status='active',device_id=?,expires_at=? WHERE id=?"
-          ).bind(deviceId, expiresAt, license.id).run();
+            "UPDATE license_keys SET status='active',device_id=?,expires_at=? WHERE rowid=?"
+          ).bind(deviceId, expiresAt, license.rowid).run();
 
           return json({ valid: true, expires_at: expiresAt, permanent: !!license.is_permanent });
         }
 
         if (!license.is_permanent && license.expires_at &&
             Date.parse(license.expires_at) <= now) {
-          await env.DB.prepare("UPDATE license_keys SET status='expired' WHERE id=?")
-            .bind(license.id).run();
+          await env.DB.prepare("UPDATE license_keys SET status='expired' WHERE rowid=?")
+            .bind(license.rowid).run();
           return json({ valid: false, reason: "expired" });
         }
 
@@ -1520,8 +1596,8 @@ export default {
             return json({ valid: false, reason: "device_limit" });
           }
           devices.push(deviceId);
-          await env.DB.prepare("UPDATE license_keys SET device_id=? WHERE id=?")
-            .bind(devices.join(","), license.id).run();
+          await env.DB.prepare("UPDATE license_keys SET device_id=? WHERE rowid=?")
+            .bind(devices.join(","), license.rowid).run();
         }
 
         return json({
